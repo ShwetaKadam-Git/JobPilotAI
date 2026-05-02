@@ -19,7 +19,11 @@ import {
   Target,
   TrendingUp,
   Loader2,
+  X,
+  File,
+  Cloud,
 } from "lucide-react"
+import { useRef, useCallback } from "react"
 
 const improvements = [
   {
@@ -44,12 +48,108 @@ const improvements = [
   },
 ]
 
+interface UploadedFile {
+  name: string
+  size: number
+  type: string
+  lastModified: number
+}
+
 export default function CVOptimizerPage() {
   const [isOptimizing, setIsOptimizing] = useState(false)
   const [isOptimized, setIsOptimized] = useState(false)
   const [cvScore, setCvScore] = useState(72)
+  const [uploadedFile, setUploadedFile] = useState<UploadedFile | null>(null)
+  const [isDragging, setIsDragging] = useState(false)
+  const fileInputRef = useRef<HTMLInputElement>(null)
+
+  const acceptedTypes = [
+    "application/pdf",
+    "application/msword",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  ]
+
+  const acceptedExtensions = ".pdf,.doc,.docx"
+
+  const formatFileSize = (bytes: number) => {
+    if (bytes < 1024) return bytes + " B"
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB"
+    return (bytes / (1024 * 1024)).toFixed(1) + " MB"
+  }
+
+  const validateFile = (file: File): boolean => {
+    const maxSize = 5 * 1024 * 1024 // 5MB
+    if (file.size > maxSize) {
+      alert("File size must be less than 5MB")
+      return false
+    }
+    const extension = file.name.toLowerCase().split(".").pop()
+    if (!["pdf", "doc", "docx"].includes(extension || "")) {
+      alert("Please upload a PDF, DOC, or DOCX file")
+      return false
+    }
+    return true
+  }
+
+  const handleFileSelect = useCallback((file: File) => {
+    if (validateFile(file)) {
+      setUploadedFile({
+        name: file.name,
+        size: file.size,
+        type: file.type,
+        lastModified: file.lastModified,
+      })
+      setIsOptimized(false)
+    }
+  }, [])
+
+  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files
+    if (files && files.length > 0) {
+      handleFileSelect(files[0])
+    }
+  }
+
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+    setIsDragging(true)
+  }
+
+  const handleDragLeave = (e: React.DragEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+    setIsDragging(false)
+  }
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+    setIsDragging(false)
+
+    const files = e.dataTransfer.files
+    if (files && files.length > 0) {
+      handleFileSelect(files[0])
+    }
+  }
+
+  const handleBrowseClick = () => {
+    fileInputRef.current?.click()
+  }
+
+  const removeFile = () => {
+    setUploadedFile(null)
+    setIsOptimized(false)
+    if (fileInputRef.current) {
+      fileInputRef.current.value = ""
+    }
+  }
 
   const handleOptimize = () => {
+    if (!uploadedFile) {
+      alert("Please upload a CV file first")
+      return
+    }
     setIsOptimizing(true)
     setTimeout(() => {
       setIsOptimizing(false)
@@ -88,12 +188,79 @@ export default function CVOptimizerPage() {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              {!isOptimized ? (
-                <div className="flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-border bg-secondary/20 p-12">
-                  <Upload className="mb-4 h-12 w-12 text-muted-foreground" />
-                  <p className="mb-2 text-sm font-medium">Drag & drop your CV here</p>
+              {/* Hidden file input */}
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept={acceptedExtensions}
+                onChange={handleInputChange}
+                className="hidden"
+              />
+
+              {!uploadedFile ? (
+                <div
+                  onDragOver={handleDragOver}
+                  onDragLeave={handleDragLeave}
+                  onDrop={handleDrop}
+                  className={`flex flex-col items-center justify-center rounded-xl border-2 border-dashed p-12 transition-colors ${
+                    isDragging
+                      ? "border-primary bg-primary/10"
+                      : "border-border bg-secondary/20 hover:border-primary/50 hover:bg-secondary/30"
+                  }`}
+                >
+                  <Upload className={`mb-4 h-12 w-12 ${isDragging ? "text-primary" : "text-muted-foreground"}`} />
+                  <p className="mb-2 text-sm font-medium">
+                    {isDragging ? "Drop your CV here" : "Drag & drop your CV here"}
+                  </p>
                   <p className="mb-4 text-xs text-muted-foreground">PDF, DOC, or DOCX (max 5MB)</p>
-                  <Button variant="outline">Browse Files</Button>
+                  <div className="flex gap-2">
+                    <Button variant="outline" onClick={handleBrowseClick}>
+                      <File className="mr-2 h-4 w-4" />
+                      Browse Files
+                    </Button>
+                    <Button variant="ghost" size="icon" title="Upload from cloud (coming soon)" disabled>
+                      <Cloud className="h-4 w-4" />
+                    </Button>
+                  </div>
+                </div>
+              ) : !isOptimized ? (
+                <div className="space-y-4">
+                  <div className="rounded-xl bg-secondary/50 p-4">
+                    <div className="mb-4 flex items-center justify-between">
+                      <div className="flex items-center gap-3">
+                        <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/20">
+                          <FileText className="h-5 w-5 text-primary" />
+                        </div>
+                        <div>
+                          <p className="font-medium">{uploadedFile.name}</p>
+                          <p className="text-xs text-muted-foreground">
+                            {formatFileSize(uploadedFile.size)} - Uploaded just now
+                          </p>
+                        </div>
+                      </div>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={removeFile}
+                        className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                      >
+                        <X className="h-4 w-4" />
+                      </Button>
+                    </div>
+                    
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between text-sm">
+                        <span>Ready for optimization</span>
+                        <Badge variant="outline">Original</Badge>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="rounded-lg border border-border bg-card/50 p-4 text-sm">
+                    <p className="text-muted-foreground text-center">
+                      Click &quot;Optimize with AI&quot; to analyze your CV and receive ATS-optimized suggestions.
+                    </p>
+                  </div>
                 </div>
               ) : (
                 <div className="space-y-4">
@@ -104,8 +271,10 @@ export default function CVOptimizerPage() {
                           <FileText className="h-5 w-5 text-primary" />
                         </div>
                         <div>
-                          <p className="font-medium">john_doe_cv.pdf</p>
-                          <p className="text-xs text-muted-foreground">Uploaded just now</p>
+                          <p className="font-medium">{uploadedFile?.name}</p>
+                          <p className="text-xs text-muted-foreground">
+                            {uploadedFile && formatFileSize(uploadedFile.size)} - Uploaded just now
+                          </p>
                         </div>
                       </div>
                       <Badge variant="outline">Original</Badge>
@@ -122,8 +291,8 @@ export default function CVOptimizerPage() {
 
                   {/* Mock CV content preview */}
                   <div className="rounded-lg border border-border bg-card p-4 text-sm">
-                    <h4 className="mb-2 font-semibold">John Doe</h4>
-                    <p className="mb-3 text-xs text-muted-foreground">Frontend Developer</p>
+                    <h4 className="mb-2 font-semibold">Your CV Content</h4>
+                    <p className="mb-3 text-xs text-muted-foreground">Extracted from {uploadedFile?.name}</p>
                     
                     <div className="space-y-2 text-xs text-muted-foreground">
                       <p><strong>Experience:</strong></p>
@@ -137,7 +306,7 @@ export default function CVOptimizerPage() {
                 </div>
               )}
 
-              {!isOptimized && (
+              {uploadedFile && !isOptimized && (
                 <Button
                   onClick={handleOptimize}
                   disabled={isOptimizing}
@@ -186,7 +355,9 @@ export default function CVOptimizerPage() {
                           <Target className="h-5 w-5 text-primary" />
                         </div>
                         <div>
-                          <p className="font-medium">john_doe_cv_optimized.pdf</p>
+                          <p className="font-medium">
+                          {uploadedFile?.name.replace(/\.(pdf|doc|docx)$/i, "_optimized.$1")}
+                        </p>
                           <p className="text-xs text-muted-foreground">AI Enhanced</p>
                         </div>
                       </div>
